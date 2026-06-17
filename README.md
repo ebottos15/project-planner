@@ -1,6 +1,6 @@
 # Project Planner
 
-A focused, single-user project-planning calendar. Dark, horizontal week timeline
+A "focused", single-user project-planning calendar. Dark, horizontal week timeline
 with colour-coded projects, multiday phase bars, meetings, deadlines and time-off —
 everything autosaves instantly to Postgres.
 
