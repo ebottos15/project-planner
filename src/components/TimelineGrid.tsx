@@ -56,6 +56,9 @@ const LANE_STEP = 52;
 
 // Multi-day (spannable / resizable) event types.
 // Everything except single-day deadlines can be dragged to span multiple days.
+// Fraction of a normal day-column width used for Saturday/Sunday.
+const WEEKEND_FR = 0.34;
+
 const SPANNABLE: ReadonlySet<string> = new Set([
   "meeting",
   "time_off",
@@ -78,6 +81,11 @@ export function TimelineGrid({
   const days = enumerateDays(windowStart, windowEnd);
   const ncol = days.length;
   const today = todayYmd();
+
+  // Weekend columns are compressed to ~1/3 width to free up room for weekdays.
+  const colUnits = days.map((d) => (isWeekend(d) ? WEEKEND_FR : 1));
+  const colTemplate = colUnits.map((u) => `${u}fr`).join(" ");
+  const totalUnits = colUnits.reduce((a, b) => a + b, 0);
   const gridRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
 
@@ -157,10 +165,7 @@ export function TimelineGrid({
 
   return (
     <div className="timeline">
-      <div
-        className="day-head"
-        style={{ gridTemplateColumns: `repeat(${ncol}, 1fr)` }}
-      >
+      <div className="day-head" style={{ gridTemplateColumns: colTemplate }}>
         {days.map((d) => (
           <div
             key={d}
@@ -178,7 +183,7 @@ export function TimelineGrid({
         ref={gridRef}
         className="lanes"
         style={{
-          gridTemplateColumns: `repeat(${ncol}, 1fr)`,
+          gridTemplateColumns: colTemplate,
           gridTemplateRows: `repeat(${bandRows}, ${BAND_STEP}px) repeat(${Math.max(
             laneCount,
             1,
@@ -204,12 +209,17 @@ export function TimelineGrid({
           />
         ))}
 
-        {/* today line */}
+        {/* today line — positioned by cumulative fractional column widths */}
         {today >= windowStart && today <= windowEnd && (
           <div
             className="today-line"
             style={{
-              left: `calc(${((daysBetween(windowStart, today) + 0.5) / ncol) * 100}%)`,
+              left: `${
+                ((colUnits.slice(0, daysBetween(windowStart, today)).reduce((a, b) => a + b, 0) +
+                  colUnits[daysBetween(windowStart, today)] / 2) /
+                  totalUnits) *
+                100
+              }%`,
             }}
           />
         )}

@@ -7,6 +7,7 @@ import type {
   UpdateSubprojectInput,
 } from "@/lib/types";
 import { deriveShades, isTemp } from "@/lib/ui";
+import { DatePicker } from "./DatePicker";
 
 interface Props {
   subproject: Subproject;
@@ -108,24 +109,21 @@ export function SubprojectPanel({
 
           <div className="field-row">
             <div className="field">
-              <label htmlFor="sp-start">Start</label>
-              <input
-                id="sp-start"
-                type="date"
-                data-testid="subproject-panel-start"
+              <label>Start</label>
+              <DatePicker
                 value={subproject.startDate}
-                onChange={(e) => changeStart(e.target.value)}
+                onChange={changeStart}
+                testid="subproject-panel-start"
               />
             </div>
             <div className="field">
-              <label htmlFor="sp-end">End</label>
-              <input
-                id="sp-end"
-                type="date"
-                data-testid="subproject-panel-end"
+              <label>End</label>
+              <DatePicker
                 value={subproject.endDate}
+                onChange={changeEnd}
                 min={subproject.startDate}
-                onChange={(e) => changeEnd(e.target.value)}
+                align="right"
+                testid="subproject-panel-end"
               />
             </div>
           </div>

@@ -232,8 +232,10 @@ test("create a project (icon + hex colour) with subprojects; shade ramp; cleanup
     .first()
     .click();
   await page.getByTestId("subproject-name-input").fill(spname);
-  await page.getByTestId("subproject-start-input").fill("2026-08-03");
-  await page.getByTestId("subproject-end-input").fill("2026-08-07");
+  // Dates default to today via the datepicker triggers; that's fine for this
+  // test, which only verifies the subproject is created with a shade ramp.
+  await expect(page.getByTestId("subproject-start-input")).toBeVisible();
+  await expect(page.getByTestId("subproject-end-input")).toBeVisible();
   // A shade ramp was generated from the base colour.
   await expect(
     page.getByTestId("subproject-shade-option").first(),

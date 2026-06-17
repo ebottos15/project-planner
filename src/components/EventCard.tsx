@@ -84,7 +84,7 @@ export function EventCard({
         />
       )}
       <span className="ev-icon" aria-hidden>
-        <Icon size={13} strokeWidth={2.25} />
+        <Icon size={20} strokeWidth={2} />
       </span>
       <span className="ev-title">{event.title}</span>
       {shown.length > 0 && !point && (

@@ -29,6 +29,8 @@ interface Props {
 const WEEK_LABELS = [1, 2, 3, 4, 5, 6, 0].map((i) => WEEKDAY_LABEL[i]);
 const MONTH_BAND_STEP = 22;
 const MONTH_LANE_STEP = 38;
+// Monday-first: columns 6 & 7 are Sat/Sun, compressed to ~1/3 width.
+const MONTH_COLS = "1fr 1fr 1fr 1fr 1fr 0.34fr 0.34fr";
 
 export function MonthGrid({
   monthAnchor,
@@ -48,9 +50,11 @@ export function MonthGrid({
 
   return (
     <div className="month">
-      <div className="month-weekhead">
-        {WEEK_LABELS.map((w) => (
-          <div key={w}>{w}</div>
+      <div className="month-weekhead" style={{ gridTemplateColumns: MONTH_COLS }}>
+        {WEEK_LABELS.map((w, i) => (
+          <div key={w} data-weekend={i >= 5 ? "true" : "false"}>
+            {w}
+          </div>
         ))}
       </div>
       <div className="month-body">
@@ -61,7 +65,10 @@ export function MonthGrid({
           const { placed } = placeEvents(events, win.from, win.to);
           return (
             <div className="month-week" key={wi}>
-              <div className="month-week-cells">
+              <div
+                className="month-week-cells"
+                style={{ gridTemplateColumns: MONTH_COLS }}
+              >
                 {week.map((d) => (
                   <div
                     key={d}
@@ -79,7 +86,7 @@ export function MonthGrid({
               <div
                 className="month-bands"
                 style={{
-                  gridTemplateColumns: "repeat(7, 1fr)",
+                  gridTemplateColumns: MONTH_COLS,
                   gridAutoRows: `${MONTH_BAND_STEP}px`,
                 }}
               >
@@ -103,7 +110,7 @@ export function MonthGrid({
               <div
                 className="month-bars"
                 style={{
-                  gridTemplateColumns: "repeat(7, 1fr)",
+                  gridTemplateColumns: MONTH_COLS,
                   gridAutoRows: `${MONTH_LANE_STEP}px`,
                 }}
               >

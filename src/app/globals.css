@@ -350,19 +350,33 @@ textarea {
 
 .sub-date-row {
   display: flex;
+  flex-direction: column;
   gap: 6px;
   padding: 0 6px;
 }
 
-.sub-date-row input[type="date"] {
+.sub-date-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sub-date-field > span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-faint);
+  width: 34px;
+  flex: none;
+}
+
+.sub-date-field .datepicker {
   flex: 1;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text);
-  padding: 5px 7px;
-  font-size: 12px;
   min-width: 0;
+}
+
+.sub-date-field .datepicker-trigger {
+  padding: 6px 8px;
+  font-size: 12.5px;
 }
 
 .project-editor .new-project-row {
@@ -586,7 +600,20 @@ textarea {
 }
 
 .day-head-cell[data-weekend="true"] {
-  background: rgba(255, 255, 255, 0.015);
+  background: rgba(0, 0, 0, 0.35);
+  padding-left: 6px;
+  padding-right: 6px;
+  gap: 3px;
+}
+
+/* weekend columns are narrow — shrink the header glyphs to fit */
+.day-head-cell[data-weekend="true"] .dwk {
+  font-size: 10px;
+}
+.day-head-cell[data-weekend="true"] .dnum {
+  font-size: 12px;
+  padding: 1px 3px;
+  min-width: 0;
 }
 
 .day-head-cell[data-today="true"] .dnum {
@@ -631,7 +658,14 @@ textarea {
 }
 
 .col-bg[data-weekend="true"] {
-  background: rgba(255, 255, 255, 0.018);
+  background-color: rgba(0, 0, 0, 0.32);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 6px
+  );
 }
 
 .today-line {
@@ -657,12 +691,9 @@ textarea {
   margin: 0 3px;
   padding: 6px 9px 6px 12px;
   display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
-  align-content: center;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  column-gap: 7px;
-  row-gap: 2px;
+  column-gap: 8px;
   overflow: hidden;
   cursor: pointer;
   z-index: 3;
@@ -750,8 +781,9 @@ textarea {
 }
 
 .ev-icon {
-  grid-row: 1;
+  /* column 1, vertically centered against the (possibly 2-line) title */
   grid-column: 1;
+  align-self: center;
   display: inline-flex;
   line-height: 1;
   flex: none;
@@ -760,8 +792,8 @@ textarea {
 }
 
 .ev-title {
-  grid-row: 1;
   grid-column: 2;
+  align-self: center;
   font-size: 12.5px;
   font-weight: 550;
   line-height: 1.25;
@@ -779,11 +811,10 @@ textarea {
 }
 
 .ev-avatars {
-  grid-row: 2;
-  grid-column: 2;
+  grid-column: 3;
+  align-self: center;
   display: flex;
   flex: none;
-  margin-top: 1px;
 }
 
 .ev-avatars .chip {
@@ -925,6 +956,11 @@ textarea {
 .month-weekhead div:first-child {
   border-left: none;
 }
+.month-weekhead div[data-weekend="true"] {
+  background: rgba(0, 0, 0, 0.32);
+  padding-left: 4px;
+  padding-right: 4px;
+}
 
 .month-body {
   flex: 1;
@@ -955,7 +991,16 @@ textarea {
   border-left: none;
 }
 .month-cell[data-weekend="true"] {
-  background: rgba(255, 255, 255, 0.015);
+  background-color: rgba(0, 0, 0, 0.32);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+  padding-left: 4px;
+  padding-right: 4px;
 }
 .month-cell[data-out="true"] {
   opacity: 0.4;
@@ -1165,6 +1210,11 @@ textarea {
 .datepicker-pop.align-right {
   left: auto;
   right: 0;
+}
+
+.datepicker-pop.compact {
+  width: 200px;
+  padding: 8px;
 }
 
 .dp-head {

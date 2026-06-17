@@ -25,6 +25,8 @@ interface Props {
   disabled?: boolean;
   /** Which edge the popover aligns to (right for fields near the panel edge). */
   align?: "left" | "right";
+  /** Narrower popover for tight containers like the sidebar. */
+  compact?: boolean;
   testid?: string;
 }
 
@@ -34,6 +36,7 @@ export function DatePicker({
   min,
   disabled,
   align = "left",
+  compact,
   testid,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -89,7 +92,12 @@ export function DatePicker({
       </button>
 
       {open && !disabled && (
-        <div className={`datepicker-pop ${align === "right" ? "align-right" : ""}`} role="dialog">
+        <div
+          className={`datepicker-pop ${align === "right" ? "align-right" : ""} ${
+            compact ? "compact" : ""
+          }`}
+          role="dialog"
+        >
           <div className="dp-head">
             <button
               type="button"

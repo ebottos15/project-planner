@@ -36,6 +36,16 @@ export function EventPanel({
   const [title, setTitle] = useState(event.title);
   const [notes, setNotes] = useState(event.notes);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Local selection mirrors so rapid clicks accumulate correctly (the event
+  // prop lags a render behind). One owner max; any number of attendees.
+  const [ownerSel, setOwnerSel] = useState<string[]>(() =>
+    event.assignments.filter((a) => a.role === "owner").map((a) => a.personId),
+  );
+  const [attendeeSel, setAttendeeSel] = useState<string[]>(() =>
+    event.assignments
+      .filter((a) => a.role === "attendee")
+      .map((a) => a.personId),
+  );
   const textTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Accumulate pending text edits so debouncing one field (e.g. title) never
   // discards a not-yet-flushed edit to another (e.g. notes).
@@ -61,6 +71,14 @@ export function EventPanel({
     setTitle(event.title);
     setNotes(event.notes);
     setConfirmDelete(false);
+    setOwnerSel(
+      event.assignments.filter((a) => a.role === "owner").map((a) => a.personId),
+    );
+    setAttendeeSel(
+      event.assignments
+        .filter((a) => a.role === "attendee")
+        .map((a) => a.personId),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
@@ -87,14 +105,6 @@ export function EventPanel({
     }
     onPatch(eventId, patch);
   };
-  const ownerIds = new Set(
-    event.assignments.filter((a) => a.role === "owner").map((a) => a.personId),
-  );
-  const attendeeIds = new Set(
-    event.assignments
-      .filter((a) => a.role === "attendee")
-      .map((a) => a.personId),
-  );
 
   const debouncedText = (patch: UpdateEventInput) => {
     pendingText.current = { ...pendingText.current, ...patch };
@@ -127,11 +137,20 @@ export function EventPanel({
   };
 
   const toggleAssignee = (personId: string, role: "owner" | "attendee") => {
-    const set = role === "owner" ? new Set(ownerIds) : new Set(attendeeIds);
-    if (set.has(personId)) set.delete(personId);
-    else set.add(personId);
-    const ids = Array.from(set);
-    onPatch(eventId, role === "owner" ? { ownerIds: ids } : { attendeeIds: ids });
+    if (role === "owner") {
+      // A single owner per event: clicking selects (replacing any current
+      // owner) or deselects if it was already the owner.
+      const next = ownerSel.includes(personId) ? [] : [personId];
+      setOwnerSel(next);
+      debouncedText({ ownerIds: next });
+      return;
+    }
+    // Attendees are multi-select.
+    const next = attendeeSel.includes(personId)
+      ? attendeeSel.filter((id) => id !== personId)
+      : [...attendeeSel, personId];
+    setAttendeeSel(next);
+    debouncedText({ attendeeIds: next });
   };
 
   const singleDay = SINGLE_DAY_TYPES.includes(event.type);
@@ -242,10 +261,10 @@ export function EventPanel({
           </div>
 
           <div className="field">
-            <label>Owners</label>
+            <label>Owner</label>
             <div className="chips">
               {people.map((p) => {
-                const sel = ownerIds.has(p.id);
+                const sel = ownerSel.includes(p.id);
                 return (
                   <button
                     key={p.id}
@@ -273,7 +292,7 @@ export function EventPanel({
             <label>Attendees</label>
             <div className="chips">
               {people.map((p) => {
-                const sel = attendeeIds.has(p.id);
+                const sel = attendeeSel.includes(p.id);
                 return (
                   <button
                     key={p.id}

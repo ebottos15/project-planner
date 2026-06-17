@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { todayYmd } from "@/lib/date";
+import { DatePicker } from "./DatePicker";
 import type {
   CreateSubprojectInput,
   Person,
@@ -430,7 +432,7 @@ function SubprojectForm({
   const used = new Set(usedShades.map((s) => s.toLowerCase()));
   const firstFree = shades.find((s) => !used.has(s.toLowerCase())) ?? shades[0];
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayYmd();
   const [name, setName] = useState("");
   const [start, setStart] = useState(today);
   const [end, setEnd] = useState(today);
@@ -466,19 +468,27 @@ function SubprojectForm({
         }}
       />
       <div className="sub-date-row">
-        <input
-          type="date"
-          data-testid="subproject-start-input"
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-        />
-        <input
-          type="date"
-          data-testid="subproject-end-input"
-          value={end}
-          min={start}
-          onChange={(e) => setEnd(e.target.value)}
-        />
+        <label className="sub-date-field">
+          <span>Start</span>
+          <DatePicker
+            value={start}
+            onChange={setStart}
+            compact
+            align="right"
+            testid="subproject-start-input"
+          />
+        </label>
+        <label className="sub-date-field">
+          <span>End</span>
+          <DatePicker
+            value={end}
+            onChange={setEnd}
+            min={start}
+            compact
+            align="right"
+            testid="subproject-end-input"
+          />
+        </label>
       </div>
       <div className="color-swatches">
         {shades.map((c) => (

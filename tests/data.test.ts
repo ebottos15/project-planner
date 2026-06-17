@@ -218,6 +218,46 @@ describe("data layer (real DB)", () => {
         new Set([owner.id, attendee.id]),
       );
     });
+
+    it("setting one role does not wipe the other (owner + attendees coexist)", async () => {
+      const owner = await makePerson("__owner_co");
+      const a1 = await makePerson("__att_co_1");
+      const a2 = await makePerson("__att_co_2");
+      const created = await createEvent({
+        projectId: project.id,
+        title: "Coexist",
+        type: "meeting",
+        startDate: "2026-06-18",
+        endDate: "2026-06-18",
+        ownerIds: [owner.id],
+        attendeeIds: [a1.id],
+      });
+
+      // Add a second attendee — owner must remain.
+      let updated = await updateEvent(created.id, {
+        attendeeIds: [a1.id, a2.id],
+      });
+      let owners = updated!.assignments.filter((x) => x.role === "owner");
+      let attendees = updated!.assignments.filter((x) => x.role === "attendee");
+      expect(owners.map((x) => x.personId)).toEqual([owner.id]);
+      expect(new Set(attendees.map((x) => x.personId))).toEqual(
+        new Set([a1.id, a2.id]),
+      );
+
+      // Change the owner — attendees must remain.
+      const owner2 = await makePerson("__owner_co_2");
+      updated = await updateEvent(created.id, { ownerIds: [owner2.id] });
+      owners = updated!.assignments.filter((x) => x.role === "owner");
+      attendees = updated!.assignments.filter((x) => x.role === "attendee");
+      expect(owners.map((x) => x.personId)).toEqual([owner2.id]);
+      expect(new Set(attendees.map((x) => x.personId))).toEqual(
+        new Set([a1.id, a2.id]),
+      );
+
+      // Survives a refetch.
+      const refetched = await getEvent(created.id);
+      expect(refetched!.assignments.length).toBe(3);
+    });
   });
 
   it("listEvents({from,to}) returns only events overlapping the window", async () => {

@@ -261,28 +261,54 @@ export async function getEvent(id: string): Promise<EventWithAssignments | null>
   return { ...toEvent(row), assignments: assignments.get(id) ?? [] };
 }
 
+/**
+ * Replace assignments for the role(s) explicitly provided, leaving the other
+ * role untouched. (Passing only `ownerIds` must NOT wipe existing attendees,
+ * and vice versa.) Pass an empty array to clear a role; omit it to leave it.
+ */
 async function replaceAssignments(
   eventId: string,
   ownerIds: string[] | undefined,
   attendeeIds: string[] | undefined,
 ): Promise<void> {
-  // Only touch assignments when at least one list is explicitly provided.
-  if (ownerIds === undefined && attendeeIds === undefined) return;
-  await db.delete(eventAssignments).where(eq(eventAssignments.eventId, eventId));
-  const values = [
-    ...(ownerIds ?? []).map((personId) => ({
-      eventId,
-      personId,
-      role: "owner" as const,
-    })),
-    ...(attendeeIds ?? []).map((personId) => ({
-      eventId,
-      personId,
-      role: "attendee" as const,
-    })),
-  ];
-  if (values.length > 0) {
-    await db.insert(eventAssignments).values(values);
+  if (ownerIds !== undefined) {
+    await db
+      .delete(eventAssignments)
+      .where(
+        and(
+          eq(eventAssignments.eventId, eventId),
+          eq(eventAssignments.role, "owner"),
+        ),
+      );
+    if (ownerIds.length > 0) {
+      await db.insert(eventAssignments).values(
+        ownerIds.map((personId) => ({
+          eventId,
+          personId,
+          role: "owner" as const,
+        })),
+      );
+    }
+  }
+
+  if (attendeeIds !== undefined) {
+    await db
+      .delete(eventAssignments)
+      .where(
+        and(
+          eq(eventAssignments.eventId, eventId),
+          eq(eventAssignments.role, "attendee"),
+        ),
+      );
+    if (attendeeIds.length > 0) {
+      await db.insert(eventAssignments).values(
+        attendeeIds.map((personId) => ({
+          eventId,
+          personId,
+          role: "attendee" as const,
+        })),
+      );
+    }
   }
 }
 
