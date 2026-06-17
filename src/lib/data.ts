@@ -1,18 +1,27 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { eventAssignments, events, people, projects } from "@/lib/db/schema";
+import {
+  eventAssignments,
+  events,
+  people,
+  projects,
+  subprojects,
+} from "@/lib/db/schema";
 import {
   type AssignedPerson,
   type CalendarEvent,
   type CreateEventInput,
   type CreatePersonInput,
   type CreateProjectInput,
+  type CreateSubprojectInput,
   type EventWithAssignments,
   type Person,
   type Project,
+  type Subproject,
   type UpdateEventInput,
   type UpdatePersonInput,
   type UpdateProjectInput,
+  type UpdateSubprojectInput,
   deriveInitials,
 } from "@/lib/types";
 
@@ -23,7 +32,21 @@ function toProject(row: typeof projects.$inferSelect): Project {
     id: row.id,
     name: row.name,
     color: row.color,
+    icon: row.icon,
     archived: row.archived,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function toSubproject(row: typeof subprojects.$inferSelect): Subproject {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    shade: row.shade,
+    order: row.order,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -42,6 +65,7 @@ function toEvent(row: typeof events.$inferSelect): CalendarEvent {
   return {
     id: row.id,
     projectId: row.projectId,
+    subprojectId: row.subprojectId,
     title: row.title,
     type: row.type,
     startDate: row.startDate,
@@ -64,7 +88,7 @@ export async function listProjects(): Promise<Project[]> {
 export async function createProject(input: CreateProjectInput): Promise<Project> {
   const [row] = await db
     .insert(projects)
-    .values({ name: input.name, color: input.color })
+    .values({ name: input.name, color: input.color, icon: input.icon ?? null })
     .returning();
   return toProject(row);
 }
@@ -78,6 +102,7 @@ export async function updateProject(
     .set({
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.color !== undefined ? { color: input.color } : {}),
+      ...(input.icon !== undefined ? { icon: input.icon } : {}),
       ...(input.archived !== undefined ? { archived: input.archived } : {}),
     })
     .where(eq(projects.id, id))
@@ -87,6 +112,55 @@ export async function updateProject(
 
 export async function deleteProject(id: string): Promise<void> {
   await db.delete(projects).where(eq(projects.id, id));
+}
+
+/* -------------------------------------------------------------- subprojects */
+
+export async function listSubprojects(): Promise<Subproject[]> {
+  const rows = await db
+    .select()
+    .from(subprojects)
+    .orderBy(asc(subprojects.startDate));
+  return rows.map(toSubproject);
+}
+
+export async function createSubproject(
+  input: CreateSubprojectInput,
+): Promise<Subproject> {
+  const [row] = await db
+    .insert(subprojects)
+    .values({
+      projectId: input.projectId,
+      name: input.name,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      shade: input.shade ?? null,
+      order: input.order ?? 0,
+    })
+    .returning();
+  return toSubproject(row);
+}
+
+export async function updateSubproject(
+  id: string,
+  input: UpdateSubprojectInput,
+): Promise<Subproject | null> {
+  const [row] = await db
+    .update(subprojects)
+    .set({
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
+      ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
+      ...(input.shade !== undefined ? { shade: input.shade } : {}),
+      ...(input.order !== undefined ? { order: input.order } : {}),
+    })
+    .where(eq(subprojects.id, id))
+    .returning();
+  return row ? toSubproject(row) : null;
+}
+
+export async function deleteSubproject(id: string): Promise<void> {
+  await db.delete(subprojects).where(eq(subprojects.id, id));
 }
 
 /* ------------------------------------------------------------------- people */
@@ -219,6 +293,7 @@ export async function createEvent(
     .insert(events)
     .values({
       projectId: input.projectId,
+      subprojectId: input.subprojectId ?? null,
       title: input.title,
       type: input.type,
       startDate: input.startDate,
@@ -241,6 +316,7 @@ export async function updateEvent(
   const fields: Partial<typeof events.$inferInsert> = { updatedAt: new Date() };
   if (input.title !== undefined) fields.title = input.title;
   if (input.projectId !== undefined) fields.projectId = input.projectId;
+  if (input.subprojectId !== undefined) fields.subprojectId = input.subprojectId;
   if (input.type !== undefined) fields.type = input.type;
   if (input.startDate !== undefined) fields.startDate = input.startDate;
   if (input.endDate !== undefined) fields.endDate = input.endDate;

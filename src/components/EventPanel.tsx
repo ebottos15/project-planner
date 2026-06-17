@@ -7,13 +7,16 @@ import type {
   EventWithAssignments,
   Person,
   Project,
+  Subproject,
   UpdateEventInput,
 } from "@/lib/types";
 import { SINGLE_DAY_TYPES, TYPE_LABEL, isTemp, personInitials } from "@/lib/ui";
+import { DatePicker } from "./DatePicker";
 
 interface Props {
   event: EventWithAssignments;
   projects: Project[];
+  subprojects: Subproject[];
   people: Person[];
   onPatch: (id: string, patch: UpdateEventInput) => void;
   onDelete: (id: string) => void;
@@ -23,6 +26,7 @@ interface Props {
 export function EventPanel({
   event,
   projects,
+  subprojects,
   people,
   onPatch,
   onDelete,
@@ -70,6 +74,19 @@ export function EventPanel({
   const activeProjects = projects.filter(
     (p) => !p.archived || p.id === event.projectId,
   );
+  const projectSubprojects = subprojects
+    .filter((s) => s.projectId === event.projectId)
+    .sort((a, b) => a.order - b.order);
+
+  const changeProject = (projectId: string) => {
+    const patch: UpdateEventInput = { projectId };
+    // If the current subproject doesn't belong to the new project, clear it.
+    if (event.subprojectId) {
+      const sp = subprojects.find((s) => s.id === event.subprojectId);
+      if (!sp || sp.projectId !== projectId) patch.subprojectId = null;
+    }
+    onPatch(eventId, patch);
+  };
   const ownerIds = new Set(
     event.assignments.filter((a) => a.role === "owner").map((a) => a.personId),
   );
@@ -157,7 +174,7 @@ export function EventPanel({
                 id="ep-project"
                 data-testid="event-panel-project"
                 value={event.projectId}
-                onChange={(e) => onPatch(eventId, { projectId: e.target.value })}
+                onChange={(e) => changeProject(e.target.value)}
               >
                 {activeProjects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -183,27 +200,43 @@ export function EventPanel({
             </div>
           </div>
 
+          <div className="field">
+            <label htmlFor="ep-subproject">Subproject</label>
+            <select
+              id="ep-subproject"
+              data-testid="event-panel-subproject"
+              value={event.subprojectId ?? ""}
+              onChange={(e) =>
+                onPatch(eventId, { subprojectId: e.target.value || null })
+              }
+            >
+              <option value="">Project-level (none)</option>
+              {projectSubprojects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="field-row">
             <div className="field">
-              <label htmlFor="ep-start">Start</label>
-              <input
-                id="ep-start"
-                type="date"
-                data-testid="event-panel-start"
+              <label>Start</label>
+              <DatePicker
                 value={event.startDate}
-                onChange={(e) => changeStart(e.target.value)}
+                onChange={changeStart}
+                testid="event-panel-start"
               />
             </div>
             <div className="field">
-              <label htmlFor="ep-end">End</label>
-              <input
-                id="ep-end"
-                type="date"
-                data-testid="event-panel-end"
+              <label>End</label>
+              <DatePicker
                 value={event.endDate}
+                onChange={changeEnd}
                 min={event.startDate}
                 disabled={singleDay}
-                onChange={(e) => changeEnd(e.target.value)}
+                align="right"
+                testid="event-panel-end"
               />
             </div>
           </div>

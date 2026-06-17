@@ -6,7 +6,8 @@ import {
   enumerateDays,
   monthGridDays,
 } from "@/lib/date";
-import { placeEvents } from "@/lib/layout";
+import { placeEvents, placeSpans } from "@/lib/layout";
+import { deriveShades, hexToHsl, isHexColor } from "@/lib/colors";
 import type { EventWithAssignments } from "@/lib/types";
 
 /** Build a minimal EventWithAssignments fixture (no DB). */
@@ -19,8 +20,9 @@ function makeEvent(
   return {
     id,
     projectId: "p1",
+    subprojectId: null,
     title,
-    type: "phase",
+    type: "meeting",
     startDate,
     endDate,
     allDay: true,
@@ -133,5 +135,74 @@ describe("placeEvents", () => {
     const { placed, laneCount } = placeEvents([e], windowStart, windowEnd);
     expect(placed.length).toBe(0);
     expect(laneCount).toBe(0);
+  });
+});
+
+describe("deriveShades / colour utils", () => {
+  it("deriveShades returns count distinct valid hexes ordered dark -> light", () => {
+    const shades = deriveShades("#8b5cf6", 6);
+    expect(shades.length).toBe(6);
+    // All valid hex.
+    for (const s of shades) expect(isHexColor(s)).toBe(true);
+    // All distinct.
+    expect(new Set(shades).size).toBe(6);
+    // Lightness strictly increasing (dark -> light).
+    const lightness = shades.map((s) => hexToHsl(s).l);
+    for (let i = 1; i < lightness.length; i++) {
+      expect(lightness[i]).toBeGreaterThan(lightness[i - 1]);
+    }
+  });
+
+  it("deriveShades(base, 1) returns exactly one shade", () => {
+    const shades = deriveShades("#8b5cf6", 1);
+    expect(shades.length).toBe(1);
+    expect(isHexColor(shades[0])).toBe(true);
+  });
+
+  it("isHexColor accepts #abc / #aabbcc and rejects 'red' / '#xyz'", () => {
+    expect(isHexColor("#abc")).toBe(true);
+    expect(isHexColor("#aabbcc")).toBe(true);
+    expect(isHexColor("red")).toBe(false);
+    expect(isHexColor("#xyz")).toBe(false);
+  });
+});
+
+describe("placeSpans (generic lane packing)", () => {
+  const windowStart = "2026-06-15"; // Monday
+  const windowEnd = "2026-06-21"; // Sunday (7-day window)
+
+  function span(id: string, startDate: string, endDate: string) {
+    return { id, startDate, endDate };
+  }
+
+  it("gives two overlapping spans different lanes", () => {
+    const a = span("a", "2026-06-15", "2026-06-18");
+    const b = span("b", "2026-06-17", "2026-06-20");
+    const { placed, laneCount } = placeSpans([a, b], windowStart, windowEnd);
+    expect(placed.length).toBe(2);
+    expect(placed.map((p) => p.lane).sort()).toEqual([0, 1]);
+    expect(laneCount).toBe(2);
+    // Generic Placed exposes `.item` (not `.event`).
+    expect(placed.map((p) => p.item.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("lets two non-overlapping spans share lane 0", () => {
+    const a = span("a", "2026-06-15", "2026-06-16");
+    const b = span("b", "2026-06-18", "2026-06-19");
+    const { placed, laneCount } = placeSpans([a, b], windowStart, windowEnd);
+    expect(placed.length).toBe(2);
+    for (const p of placed) expect(p.lane).toBe(0);
+    expect(laneCount).toBe(1);
+  });
+
+  it("clamps startCol/span to the window and sets clipped flags", () => {
+    const e = span("e", "2026-06-10", "2026-06-25");
+    const { placed } = placeSpans([e], windowStart, windowEnd);
+    expect(placed.length).toBe(1);
+    const p = placed[0];
+    expect(p.startCol).toBe(0); // clamped to window start
+    expect(p.span).toBe(7); // full 7-day window
+    expect(p.clippedStart).toBe(true);
+    expect(p.clippedEnd).toBe(true);
   });
 });

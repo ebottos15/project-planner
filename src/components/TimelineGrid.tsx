@@ -15,16 +15,26 @@ import {
   todayYmd,
   weekdayShort,
 } from "@/lib/date";
-import { placeEvents } from "@/lib/layout";
-import type { EventWithAssignments, Project, UpdateEventInput } from "@/lib/types";
+import { placeEvents, placeSpans } from "@/lib/layout";
+import type {
+  EventWithAssignments,
+  Project,
+  Subproject,
+  UpdateEventInput,
+} from "@/lib/types";
+import { eventColor } from "@/lib/ui";
 import { EventCard } from "./EventCard";
+import { SubprojectBand } from "./SubprojectBand";
 
 interface Props {
   windowStart: string;
   windowEnd: string;
   events: EventWithAssignments[];
+  subprojects: Subproject[];
   projectMap: Map<string, Project>;
+  subprojectMap: Map<string, Subproject>;
   onOpen: (id: string) => void;
+  onOpenSubproject: (id: string) => void;
   onPatch: (id: string, patch: UpdateEventInput) => void;
   onCreateAt: (ymd: string) => void;
 }
@@ -39,14 +49,29 @@ interface DragState {
   deltaDays: number;
 }
 
-const LANE_STEP = 36; // row height + gap
+// Row heights: bands sit above events. Event rows are taller now so a 2-line
+// title plus icon + people chips fits without clipping.
+const BAND_STEP = 30;
+const LANE_STEP = 52;
+
+// Multi-day (spannable / resizable) event types.
+// Everything except single-day deadlines can be dragged to span multiple days.
+const SPANNABLE: ReadonlySet<string> = new Set([
+  "meeting",
+  "time_off",
+  "milestone",
+  "reminder",
+]);
 
 export function TimelineGrid({
   windowStart,
   windowEnd,
   events,
+  subprojects,
   projectMap,
+  subprojectMap,
   onOpen,
+  onOpenSubproject,
   onPatch,
   onCreateAt,
 }: Props) {
@@ -56,7 +81,11 @@ export function TimelineGrid({
   const gridRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
 
+  const bands = placeSpans(subprojects, windowStart, windowEnd);
+  const bandRows = bands.laneCount;
   const { placed, laneCount } = placeEvents(events, windowStart, windowEnd);
+
+  const totalRows = bandRows + Math.max(laneCount, 1);
 
   // ----- drag handling
   const dragRef = useRef<DragState | null>(null);
@@ -150,8 +179,12 @@ export function TimelineGrid({
         className="lanes"
         style={{
           gridTemplateColumns: `repeat(${ncol}, 1fr)`,
-          gridAutoRows: `${LANE_STEP}px`,
-          minHeight: Math.max(laneCount, 2) * LANE_STEP + 40,
+          gridTemplateRows: `repeat(${bandRows}, ${BAND_STEP}px) repeat(${Math.max(
+            laneCount,
+            1,
+          )}, ${LANE_STEP}px)`,
+          minHeight:
+            bandRows * BAND_STEP + Math.max(laneCount, 2) * LANE_STEP + 40,
         }}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -176,15 +209,36 @@ export function TimelineGrid({
           <div
             className="today-line"
             style={{
-              left: `calc(${(daysBetween(windowStart, today) + 0.5) / ncol * 100}%)`,
+              left: `calc(${((daysBetween(windowStart, today) + 0.5) / ncol) * 100}%)`,
             }}
           />
         )}
 
-        {placed.length === 0 && (
+        {placed.length === 0 && bands.placed.length === 0 && (
           <div className="empty-hint">No events in this range</div>
         )}
 
+        {/* subproject bands (top lane group) */}
+        {bands.placed.map((pb) => {
+          const sp = pb.item;
+          return (
+            <SubprojectBand
+              key={sp.id}
+              subproject={sp}
+              project={projectMap.get(sp.projectId)}
+              clippedStart={pb.clippedStart}
+              clippedEnd={pb.clippedEnd}
+              style={{
+                gridColumn: `${pb.startCol + 1} / span ${pb.span}`,
+                gridRow: pb.lane + 1,
+                alignSelf: "center",
+              }}
+              onOpen={onOpenSubproject}
+            />
+          );
+        })}
+
+        {/* events (below the bands) */}
         {placed.map((pe) => {
           const ev = pe.event;
           const isDragging = drag?.id === ev.id;
@@ -195,23 +249,28 @@ export function TimelineGrid({
           const clippedStart = start < windowStart;
           const clippedEnd = end > windowEnd;
           const span = Math.max(1, Math.min(ncol, endCol) - startCol + 1);
+          const color = eventColor(
+            projectMap.get(ev.projectId)?.color,
+            subprojectMap.get(ev.subprojectId ?? "")?.shade,
+          );
+          const spannable = SPANNABLE.has(ev.type);
           return (
             <EventCard
               key={ev.id}
               event={ev}
-              project={projectMap.get(ev.projectId)}
+              color={color}
               clippedStart={clippedStart}
               clippedEnd={clippedEnd}
               dragging={isDragging}
               style={{
                 gridColumn: `${startCol + 1} / span ${span}`,
-                gridRow: pe.lane + 1,
+                gridRow: bandRows + pe.lane + 1,
                 alignSelf: "center",
               }}
               onOpen={onOpen}
               onMoveStart={(e) => beginDrag(e, ev, "move")}
               onResizeStart={
-                ev.type === "phase" || ev.type === "time_off"
+                spannable
                   ? (e, _ev, edge) =>
                       beginDrag(e, ev, edge === "start" ? "start" : "end")
                   : undefined

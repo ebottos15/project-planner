@@ -1,11 +1,17 @@
-import { listEvents, listPeople, listProjects } from "@/lib/data";
+import {
+  listEvents,
+  listPeople,
+  listProjects,
+  listSubprojects,
+} from "@/lib/data";
 import { Planner } from "@/components/Planner";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  const [projects, people, events] = await Promise.all([
+  const [projects, subprojects, people, events] = await Promise.all([
     listProjects(),
+    listSubprojects(),
     listPeople(),
     listEvents(),
   ]);
@@ -13,6 +19,7 @@ export default async function Page() {
   return (
     <Planner
       initialProjects={projects}
+      initialSubprojects={subprojects}
       initialPeople={people}
       initialEvents={events}
     />

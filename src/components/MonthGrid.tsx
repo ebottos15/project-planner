@@ -8,27 +8,36 @@ import {
   sameMonth,
   todayYmd,
 } from "@/lib/date";
-import { placeEvents, weekWindow } from "@/lib/layout";
-import type { EventWithAssignments, Project } from "@/lib/types";
+import { placeEvents, placeSpans, weekWindow } from "@/lib/layout";
+import type { EventWithAssignments, Project, Subproject } from "@/lib/types";
+import { eventColor } from "@/lib/ui";
 import { EventCard } from "./EventCard";
+import { SubprojectBand } from "./SubprojectBand";
 
 interface Props {
   monthAnchor: string; // any ymd within the month
   events: EventWithAssignments[];
+  subprojects: Subproject[];
   projectMap: Map<string, Project>;
+  subprojectMap: Map<string, Subproject>;
   onOpen: (id: string) => void;
+  onOpenSubproject: (id: string) => void;
   onCreateAt: (ymd: string) => void;
 }
 
 // Monday-first weekday labels.
 const WEEK_LABELS = [1, 2, 3, 4, 5, 6, 0].map((i) => WEEKDAY_LABEL[i]);
-const MONTH_LANE_STEP = 26;
+const MONTH_BAND_STEP = 22;
+const MONTH_LANE_STEP = 38;
 
 export function MonthGrid({
   monthAnchor,
   events,
+  subprojects,
   projectMap,
+  subprojectMap,
   onOpen,
+  onOpenSubproject,
   onCreateAt,
 }: Props) {
   const grid = monthGridDays(monthAnchor);
@@ -48,6 +57,7 @@ export function MonthGrid({
         {weeks.map((week, wi) => {
           const weekStart = week[0];
           const win = weekWindow(weekStart);
+          const bands = placeSpans(subprojects, win.from, win.to);
           const { placed } = placeEvents(events, win.from, win.to);
           return (
             <div className="month-week" key={wi}>
@@ -67,27 +77,58 @@ export function MonthGrid({
               </div>
 
               <div
+                className="month-bands"
+                style={{
+                  gridTemplateColumns: "repeat(7, 1fr)",
+                  gridAutoRows: `${MONTH_BAND_STEP}px`,
+                }}
+              >
+                {bands.placed.map((pb) => (
+                  <SubprojectBand
+                    key={pb.item.id}
+                    subproject={pb.item}
+                    project={projectMap.get(pb.item.projectId)}
+                    clippedStart={pb.clippedStart}
+                    clippedEnd={pb.clippedEnd}
+                    compact
+                    style={{
+                      gridColumn: `${pb.startCol + 1} / span ${pb.span}`,
+                      gridRow: pb.lane + 1,
+                    }}
+                    onOpen={onOpenSubproject}
+                  />
+                ))}
+              </div>
+
+              <div
                 className="month-bars"
                 style={{
                   gridTemplateColumns: "repeat(7, 1fr)",
                   gridAutoRows: `${MONTH_LANE_STEP}px`,
                 }}
               >
-                {placed.map((pe) => (
-                  <EventCard
-                    key={pe.event.id}
-                    event={pe.event}
-                    project={projectMap.get(pe.event.projectId)}
-                    clippedStart={pe.clippedStart}
-                    clippedEnd={pe.clippedEnd}
-                    compact
-                    style={{
-                      gridColumn: `${pe.startCol + 1} / span ${pe.span}`,
-                      gridRow: pe.lane + 1,
-                    }}
-                    onOpen={onOpen}
-                  />
-                ))}
+                {placed.map((pe) => {
+                  const ev = pe.event;
+                  const color = eventColor(
+                    projectMap.get(ev.projectId)?.color,
+                    subprojectMap.get(ev.subprojectId ?? "")?.shade,
+                  );
+                  return (
+                    <EventCard
+                      key={ev.id}
+                      event={ev}
+                      color={color}
+                      clippedStart={pe.clippedStart}
+                      clippedEnd={pe.clippedEnd}
+                      compact
+                      style={{
+                        gridColumn: `${pe.startCol + 1} / span ${pe.span}`,
+                        gridRow: pe.lane + 1,
+                      }}
+                      onOpen={onOpen}
+                    />
+                  );
+                })}
               </div>
             </div>
           );

@@ -6,9 +6,11 @@ import type {
   CreateEventInput,
   CreatePersonInput,
   CreateProjectInput,
+  CreateSubprojectInput,
   UpdateEventInput,
   UpdatePersonInput,
   UpdateProjectInput,
+  UpdateSubprojectInput,
 } from "@/lib/types";
 
 /* events */
@@ -46,6 +48,28 @@ export async function updateProjectAction(id: string, input: UpdateProjectInput)
 
 export async function deleteProjectAction(id: string) {
   await data.deleteProject(id);
+  revalidatePath("/");
+}
+
+/* subprojects */
+
+export async function createSubprojectAction(input: CreateSubprojectInput) {
+  const subproject = await data.createSubproject(input);
+  revalidatePath("/");
+  return subproject;
+}
+
+export async function updateSubprojectAction(
+  id: string,
+  input: UpdateSubprojectInput,
+) {
+  const subproject = await data.updateSubproject(id, input);
+  revalidatePath("/");
+  return subproject;
+}
+
+export async function deleteSubprojectAction(id: string) {
+  await data.deleteSubproject(id);
   revalidatePath("/");
 }
 

@@ -14,7 +14,7 @@
   --radius: 12px;
   --radius-sm: 8px;
   --sidebar-w: 248px;
-  --row-h: 30px;
+  --row-h: 46px;
   --row-gap: 6px;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
     Arial, sans-serif;
@@ -225,6 +225,153 @@ textarea {
 
 .color-swatch[data-selected="true"] {
   border-color: var(--text);
+}
+
+.color-swatch[data-used="true"] {
+  opacity: 0.4;
+}
+
+/* hierarchical projects */
+
+.project-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.project-row .project-filter-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-filter-row .dot {
+  margin-left: auto;
+}
+
+.proj-icon {
+  display: inline-flex;
+  flex: none;
+  line-height: 1;
+}
+
+.expand-btn {
+  background: none;
+  border: none;
+  color: var(--text-faint);
+  width: 22px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  flex: none;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.expand-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.subproject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 22px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+}
+
+.subproject-filter-row {
+  font-size: 12.5px;
+  padding: 5px 8px;
+}
+
+.sub-add {
+  font-size: 12px;
+  padding: 5px 8px;
+  margin-top: 2px;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+  padding: 2px 6px;
+}
+
+.icon-option {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  padding: 0;
+}
+
+.icon-option:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.icon-option[data-selected="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg));
+}
+
+.color-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-control .color-swatches {
+  flex: 1;
+}
+
+.color-hex {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  flex: none;
+  cursor: pointer;
+}
+
+.sub-date-row {
+  display: flex;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.sub-date-row input[type="date"] {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 5px 7px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.project-editor .new-project-row {
+  flex-wrap: wrap;
+}
+
+.project-editor .danger-btn {
+  padding: 6px 10px;
+  font-size: 12px;
 }
 
 .ghost-btn {
@@ -505,12 +652,17 @@ textarea {
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
+  min-height: var(--row-h);
   height: var(--row-h);
   margin: 0 3px;
-  padding: 0 9px 0 12px;
-  display: flex;
+  padding: 6px 9px 6px 12px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-content: center;
   align-items: center;
-  gap: 7px;
+  column-gap: 7px;
+  row-gap: 2px;
   overflow: hidden;
   cursor: pointer;
   z-index: 3;
@@ -556,33 +708,69 @@ textarea {
     transparent 5px,
     transparent 11px
   );
+  opacity: 0.92;
 }
 
+/* deadline — sharp, hard-edged border in accent colour */
 .event[data-type="deadline"] {
   border-color: var(--ev-color, var(--accent));
-  border-left-width: 1px;
+  border-width: 1.5px;
+  background: color-mix(in srgb, var(--ev-color) 10%, var(--surface-2));
 }
 
-.event[data-type="phase"] {
+/* reminder — lightest, low-emphasis chip */
+.event[data-type="reminder"] {
+  background: transparent;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ev-color) 45%, var(--border));
+  opacity: 0.82;
+  box-shadow: none;
+}
+.event[data-type="reminder"]::before {
+  width: 3px;
+  opacity: 0.7;
+}
+.event[data-type="reminder"] .ev-title {
+  font-weight: 500;
+}
+
+/* milestone — a landmark span: tinted bar with a small diamond on its accent */
+.event[data-type="milestone"] {
   background: color-mix(in srgb, var(--ev-color) 16%, var(--surface-2));
-  border-color: color-mix(in srgb, var(--ev-color) 40%, var(--border-strong));
+  border-color: color-mix(in srgb, var(--ev-color) 45%, var(--border-strong));
+}
+.event[data-type="milestone"] .ev-icon {
+  color: var(--ev-color, var(--accent));
+}
+
+/* point events (single-day deadline) stay short and don't need the 2-line box */
+.event.event-point {
+  height: auto;
+  min-height: 26px;
 }
 
 .ev-icon {
-  font-size: 12px;
+  grid-row: 1;
+  grid-column: 1;
+  display: inline-flex;
   line-height: 1;
   flex: none;
   opacity: 0.9;
+  color: var(--ev-color, var(--text-muted));
 }
 
 .ev-title {
+  grid-row: 1;
+  grid-column: 2;
   font-size: 12.5px;
   font-weight: 550;
+  line-height: 1.25;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   min-width: 0;
 }
 
@@ -591,9 +779,11 @@ textarea {
 }
 
 .ev-avatars {
+  grid-row: 2;
+  grid-column: 2;
   display: flex;
   flex: none;
-  margin-left: auto;
+  margin-top: 1px;
 }
 
 .ev-avatars .chip {
@@ -640,6 +830,69 @@ textarea {
 }
 .resize-handle.right {
   right: 0;
+}
+
+/* --------------------------------------------------------------- subproject band */
+
+.band {
+  position: relative;
+  min-height: 24px;
+  height: 24px;
+  margin: 0 3px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  cursor: pointer;
+  z-index: 3;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ev-color) 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--ev-color) 40%, var(--border-strong));
+  transition: filter 0.12s;
+  user-select: none;
+}
+
+.band:hover {
+  filter: brightness(1.2);
+}
+
+.band::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--ev-color, var(--accent));
+}
+
+.band-icon {
+  display: inline-flex;
+  flex: none;
+  line-height: 1;
+  color: var(--ev-color, var(--text-muted));
+  opacity: 0.95;
+}
+
+.band-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  flex: 1;
+}
+
+.band-compact .band-title {
+  font-size: 11px;
+  -webkit-line-clamp: 1;
 }
 
 /* ---------------------------------------------------------------- month grid */
@@ -719,16 +972,36 @@ textarea {
   padding: 1px 6px;
 }
 
+.month-bands {
+  position: relative;
+  margin-top: 24px;
+  padding: 0 2px;
+  display: grid;
+  z-index: 2;
+}
+
 .month-bars {
   position: relative;
-  margin-top: 26px;
+  margin-top: 2px;
   padding: 0 2px;
   display: grid;
   z-index: 2;
 }
 
 .month-bars .event {
-  height: 22px;
+  height: 34px;
+  min-height: 34px;
+  margin: 0 2px;
+  padding: 4px 6px 4px 9px;
+}
+
+.month-bars .ev-title {
+  font-size: 11.5px;
+}
+
+.month-bands .band {
+  height: 18px;
+  min-height: 18px;
   margin: 0 2px;
 }
 
@@ -838,6 +1111,142 @@ textarea {
 
 .field-row .field {
   flex: 1;
+  min-width: 0;
+}
+
+/* ----------------------------------------------------------------- datepicker */
+
+.datepicker {
+  position: relative;
+}
+
+.datepicker-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 9px 11px;
+  font-size: 14px;
+  text-align: left;
+}
+
+.datepicker-trigger:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.datepicker-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.datepicker-trigger svg {
+  color: var(--text-muted);
+  flex: none;
+}
+
+.datepicker-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: 248px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  animation: fade 0.12s ease;
+}
+
+.datepicker-pop.align-right {
+  left: auto;
+  right: 0;
+}
+
+.dp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.dp-month {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.dp-nav {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.dp-nav:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.dp-weekrow {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 4px;
+}
+
+.dp-weekrow span {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+
+.dp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.dp-day {
+  aspect-ratio: 1;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 12.5px;
+  display: grid;
+  place-items: center;
+}
+
+.dp-day:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.dp-day[data-out="true"] {
+  color: var(--text-faint);
+}
+
+.dp-day[data-today="true"] {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.dp-day[data-selected="true"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+}
+
+.dp-day:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 .chips {

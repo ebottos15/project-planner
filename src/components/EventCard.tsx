@@ -1,12 +1,13 @@
 "use client";
 
 import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
-import type { EventWithAssignments, Project } from "@/lib/types";
-import { TYPE_ICON, isTemp, personInitials } from "@/lib/ui";
+import type { EventWithAssignments } from "@/lib/types";
+import { eventTypeConfig, isTemp, personInitials } from "@/lib/ui";
 
 interface Props {
   event: EventWithAssignments;
-  project: Project | undefined;
+  /** Resolved accent colour (subproject shade ?? project base). */
+  color: string;
   clippedStart?: boolean;
   clippedEnd?: boolean;
   style?: CSSProperties;
@@ -25,7 +26,7 @@ interface Props {
 
 export function EventCard({
   event,
-  project,
+  color,
   clippedStart,
   clippedEnd,
   style,
@@ -35,8 +36,8 @@ export function EventCard({
   onResizeStart,
   compact,
 }: Props) {
-  const color = project?.color ?? "#8b5cf6";
   const temp = isTemp(event.id);
+  const { Icon, point } = eventTypeConfig[event.type];
   const owners = event.assignments.filter((a) => a.role === "owner");
   const attendees = event.assignments.filter((a) => a.role === "attendee");
   const shown = [...owners, ...attendees].slice(0, 3);
@@ -51,6 +52,7 @@ export function EventCard({
     <div
       className={[
         "event",
+        point ? "event-point" : "",
         clippedStart ? "ev-clip-start" : "",
         clippedEnd ? "ev-clip-end" : "",
       ]
@@ -82,17 +84,13 @@ export function EventCard({
         />
       )}
       <span className="ev-icon" aria-hidden>
-        {TYPE_ICON[event.type]}
+        <Icon size={13} strokeWidth={2.25} />
       </span>
       <span className="ev-title">{event.title}</span>
-      {shown.length > 0 && (
+      {shown.length > 0 && !point && (
         <span className="ev-avatars">
           {shown.map((a) => (
-            <span
-              key={a.assignmentId}
-              className="chip"
-              title={a.person.name}
-            >
+            <span key={a.assignmentId} className="chip" title={a.person.name}>
               {personInitials(a.person.name, a.person.initials)}
             </span>
           ))}

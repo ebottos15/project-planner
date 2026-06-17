@@ -1,176 +1,260 @@
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 /**
- * End-to-end flow for the planner UI. Relies on the contractual data-testid
- * hooks. Seeded events run 2026-06-18 -> 2026-07-24; "today" is ~2026-06-17,
- * so stepping forward one week from today reveals "1st Week" / the grill-me
- * sessions. The test is written to be resilient (web-first assertions,
- * text/attribute filtering) and self-cleans the event it creates.
+ * End-to-end flow for the planner UI (v2: subprojects + 5 event types).
+ * Relies on the contractual data-testid hooks. Seeded data runs
+ * 2026-06-18 -> 2026-07-24; "today" is ~2026-06-17, so stepping forward from
+ * today reveals the busy weeks. Subprojects (Pre-work … 5th Week) render as
+ * BANDS (data-testid="subproject-band"); events render as cards.
  */
 
-const UNIQUE_TITLE = `E2E Test Event ${Date.now()}`;
-const EDITED_TITLE = `${UNIQUE_TITLE} [edited]`;
-const NOTE_TEXT = "Autosaved note from the e2e suite.";
-const OWNER_NAME = "Eman";
+const EVENT_TYPES = ["meeting", "deadline", "milestone", "time_off", "reminder"] as const;
 
-/** Locate an event-card by (a substring of) its title. */
 function eventCardByTitle(page: Page, title: string): Locator {
   return page.getByTestId("event-card").filter({ hasText: title });
 }
+function bandByName(page: Page, name: string): Locator {
+  return page.getByTestId("subproject-band").filter({ hasText: name });
+}
 
-/** Step `range-next` until a card containing `text` is visible (capped). */
-async function revealEventCard(page: Page, text: string, maxClicks = 6) {
-  const card = eventCardByTitle(page, text).first();
+/** Step range-next until an event-card OR subproject-band containing text shows. */
+async function reveal(page: Page, text: string, maxClicks = 8) {
   for (let i = 0; i < maxClicks; i++) {
+    const card = eventCardByTitle(page, text).first();
+    const band = bandByName(page, text).first();
     if (await card.isVisible().catch(() => false)) return;
+    if (await band.isVisible().catch(() => false)) return;
     await page.getByTestId("range-next").click();
-    // brief settle for the view to re-render
     await page.waitForTimeout(150);
   }
-  await expect(card).toBeVisible();
 }
 
-/** Whether a testid'd candidate is in the selected state. */
-async function isSelected(candidate: Locator): Promise<boolean> {
-  const selected = await candidate.getAttribute("data-selected");
-  const pressed = await candidate.getAttribute("aria-pressed");
-  return selected === "true" || pressed === "true";
+async function isSelected(c: Locator): Promise<boolean> {
+  const s = await c.getAttribute("data-selected");
+  const p = await c.getAttribute("aria-pressed");
+  return s === "true" || p === "true";
 }
 
-test("plan, assign, persist, filter, and delete an event", async ({ page }) => {
-  // 1. Load app; default view is Week; seeded project is in the sidebar.
+async function settle(page: Page) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(800);
+}
+
+test("seeded subprojects render as bands; milestone + time_off render", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await reveal(page, "1st Week");
+  // A subproject band (was a phase).
+  await expect(bandByName(page, "1st Week").first()).toBeVisible();
+  // A meeting within it, and the project-level time_off.
+  await expect(eventCardByTitle(page, "Grill-me Session #1").first()).toBeVisible();
+  await expect(eventCardByTitle(page, "Vivek off").first()).toBeVisible();
+  // The time_off card carries its type for styling.
+  await expect(eventCardByTitle(page, "Vivek off").first()).toHaveAttribute(
+    "data-type",
+    "time_off",
+  );
+
+  // Step to find the Code Freeze milestone and confirm its type.
+  await reveal(page, "Code Freeze");
+  await expect(eventCardByTitle(page, "Code Freeze").first()).toHaveAttribute(
+    "data-type",
+    "milestone",
+  );
+});
+
+test("create → assign → subproject → note → edit → reload persists → filter → delete", async ({
+  page,
+}) => {
+  const title = `E2E Core ${Date.now()}`;
+  const edited = `${title} [edited]`;
+  const note = "Autosaved note from the e2e suite.";
+
   await page.goto("/");
   await expect(page.getByTestId("view-week")).toBeVisible();
+  await reveal(page, "Grill-me Session #1");
+  await expect(bandByName(page, "1st Week").first()).toBeVisible();
 
-  const seededProjectFilter = page
-    .getByTestId("project-filter")
-    .filter({ has: page.locator('[data-project-name="Agentic Frontend"]') })
-    .or(page.locator('[data-testid="project-filter"][data-project-name="Agentic Frontend"]'))
-    .first();
-  await expect(seededProjectFilter).toBeVisible();
-
-  // 2. Navigate forward so seeded events become visible.
-  await revealEventCard(page, "1st Week");
-  await expect(eventCardByTitle(page, "1st Week").first()).toBeVisible();
-
-  // 3. Create a new event via the create button; the panel opens.
+  // Create.
   await page.getByTestId("create-event-button").click();
-  const panel = page.getByTestId("event-panel");
-  await expect(panel).toBeVisible();
+  await expect(page.getByTestId("event-panel")).toBeVisible();
+  await page.getByTestId("event-panel-title").fill(title);
+  await page.getByTestId("event-panel-type").selectOption("meeting");
+  await page
+    .getByTestId("event-panel-project")
+    .selectOption({ label: "Agentic Frontend" })
+    .catch(() => {});
 
-  // Title.
-  const titleInput = page.getByTestId("event-panel-title");
-  await titleInput.fill(UNIQUE_TITLE);
-
-  // Project: pick the seeded project in the panel's project control.
-  const projectControl = page.getByTestId("event-panel-project");
-  // Try a <select> first, fall back to clicking an option element.
-  const projectTag = await projectControl.evaluate((el) => el.tagName.toLowerCase());
-  if (projectTag === "select") {
-    await projectControl.selectOption({ label: "Agentic Frontend" }).catch(async () => {
-      await projectControl.selectOption({ index: 0 });
-    });
-  } else {
-    await projectControl.click();
-    await page
-      .getByText("Agentic Frontend", { exact: false })
-      .first()
-      .click()
-      .catch(() => {});
-  }
-
-  // Type: set to "meeting" if it's a select; otherwise leave default.
-  const typeControl = page.getByTestId("event-panel-type");
-  const typeTag = await typeControl.evaluate((el) => el.tagName.toLowerCase());
-  if (typeTag === "select") {
-    await typeControl.selectOption("meeting").catch(() => {});
-  }
-
-  // 4. Assign a person: click the owner-candidate for OWNER_NAME.
-  const ownerCandidate = page
-    .locator(`[data-testid="owner-candidate"][data-person-name="${OWNER_NAME}"]`)
+  // Assign owner.
+  const owner = page
+    .locator('[data-testid="owner-candidate"][data-person-name="Eman"]')
     .first();
-  await expect(ownerCandidate).toBeVisible();
-  await ownerCandidate.click();
-  await expect
-    .poll(async () => isSelected(ownerCandidate))
-    .toBe(true);
+  await owner.click();
+  await expect.poll(() => isSelected(owner)).toBe(true);
 
-  // 5. Add a note.
-  await page.getByTestId("event-panel-notes").fill(NOTE_TEXT);
+  // Attach to a subproject (the new v2 control).
+  await page.getByTestId("event-panel-subproject").selectOption({ label: "1st Week" });
 
-  // 6. Edit the title (append text) — autosaves.
-  await titleInput.fill(EDITED_TITLE);
+  // Note + edited title.
+  await page.getByTestId("event-panel-notes").fill(note);
+  await page.getByTestId("event-panel-title").fill(edited);
+  await settle(page);
 
-  // Account for autosave debounce: give the network a moment to settle.
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await page.waitForTimeout(1000);
-
-  // 7. Reload; re-open the event; assert everything persisted.
+  // Reload, reopen, assert persistence.
   await page.reload();
-  await revealEventCard(page, EDITED_TITLE);
-  await eventCardByTitle(page, EDITED_TITLE).first().click();
-
-  const panel2 = page.getByTestId("event-panel");
-  await expect(panel2).toBeVisible();
-  await expect(page.getByTestId("event-panel-title")).toHaveValue(EDITED_TITLE);
-  await expect(page.getByTestId("event-panel-notes")).toHaveValue(NOTE_TEXT);
-
-  const ownerCandidate2 = page
-    .locator(`[data-testid="owner-candidate"][data-person-name="${OWNER_NAME}"]`)
+  await reveal(page, edited);
+  await eventCardByTitle(page, edited).first().click();
+  await expect(page.getByTestId("event-panel")).toBeVisible();
+  await expect(page.getByTestId("event-panel-title")).toHaveValue(edited);
+  await expect(page.getByTestId("event-panel-notes")).toHaveValue(note);
+  const owner2 = page
+    .locator('[data-testid="owner-candidate"][data-person-name="Eman"]')
     .first();
-  await expect.poll(async () => isSelected(ownerCandidate2)).toBe(true);
+  await expect.poll(() => isSelected(owner2)).toBe(true);
+  // Subproject persisted: the select shows "1st Week".
+  await expect(page.getByTestId("event-panel-subproject")).toHaveValue(/.+/);
+  const spText = await page
+    .getByTestId("event-panel-subproject")
+    .locator("option:checked")
+    .textContent();
+  expect(spText).toContain("1st Week");
 
-  // Close the panel before manipulating the project filter.
   await page.getByTestId("event-panel-close").click();
-  await expect(panel2).toBeHidden();
+  await expect(page.getByTestId("event-panel")).toBeHidden();
 
-  // 8. Project filter toggles seeded cards off and back on.
-  const seededCard = eventCardByTitle(page, "1st Week").first();
-  await expect(seededCard).toBeVisible();
-
+  // Project filter hides bands AND events; re-enabling restores them.
+  const band = bandByName(page, "1st Week").first();
+  await expect(band).toBeVisible();
   const filter = page
     .locator('[data-testid="project-filter"][data-project-name="Agentic Frontend"]')
     .first();
-  await filter.click(); // toggle off
-  await expect(seededCard).toBeHidden();
-  await filter.click(); // toggle back on
-  await expect(eventCardByTitle(page, "1st Week").first()).toBeVisible();
+  await filter.click();
+  await expect(band).toBeHidden();
+  await expect(eventCardByTitle(page, "Grill-me Session #1")).toHaveCount(0);
+  await filter.click();
+  await expect(bandByName(page, "1st Week").first()).toBeVisible();
 
-  // 9. Switch views; assert range-label changes / no crash.
+  // View switching.
   const label = page.getByTestId("range-label");
-  const weekLabel = await label.textContent();
-
+  const wk = await label.textContent();
   await page.getByTestId("view-month").click();
-  await expect(label).toBeVisible();
-  const monthLabel = await label.textContent();
-  expect(monthLabel).not.toBe(weekLabel);
-
+  await expect(label).not.toHaveText(wk ?? "");
   await page.getByTestId("view-day").click();
   await expect(label).toBeVisible();
-
   await page.getByTestId("view-week").click();
-  await expect(label).toBeVisible();
 
-  // 10. Cleanup: delete the created event.
-  await revealEventCard(page, EDITED_TITLE);
-  await eventCardByTitle(page, EDITED_TITLE).first().click();
-  await expect(page.getByTestId("event-panel")).toBeVisible();
+  // Delete the created event.
+  await reveal(page, edited);
+  await eventCardByTitle(page, edited).first().click();
   await page.getByTestId("event-panel-delete").click();
   await page.getByTestId("event-panel-delete-confirm").click();
-
-  await expect(eventCardByTitle(page, EDITED_TITLE)).toHaveCount(0);
+  await expect(eventCardByTitle(page, edited)).toHaveCount(0);
 });
 
-test("seeded phase and time_off events render as cards", async ({ page }) => {
+test("create one event of each of the five types; types persist across reload", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const titles: Record<string, string> = {};
+  for (const t of EVENT_TYPES) titles[t] = `E2E ${t} ${stamp}`;
+
   await page.goto("/");
-  await revealEventCard(page, "1st Week");
+  await expect(page.getByTestId("view-week")).toBeVisible();
+  // Stay on today's week so created events (defaulting to today) are in view.
 
-  // A phase bar.
-  await expect(eventCardByTitle(page, "1st Week").first()).toBeVisible();
+  for (const t of EVENT_TYPES) {
+    await page.getByTestId("create-event-button").click();
+    await expect(page.getByTestId("event-panel")).toBeVisible();
+    await page.getByTestId("event-panel-title").fill(titles[t]);
+    await page.getByTestId("event-panel-type").selectOption(t);
+    await page.waitForTimeout(150);
+    const card = eventCardByTitle(page, titles[t]).first();
+    await expect(card).toHaveAttribute("data-type", t);
+    await page.getByTestId("event-panel-close").click();
+    await expect(page.getByTestId("event-panel")).toBeHidden();
+  }
+  await settle(page);
 
-  // The time_off bar — step forward a little more if needed (Vivek off is
-  // 2026-06-24 -> 2026-06-29, same/adjacent week as "1st Week").
-  await revealEventCard(page, "Vivek off");
-  await expect(eventCardByTitle(page, "Vivek off").first()).toBeVisible();
+  // Reload: every type persisted with the right data-type.
+  await page.reload();
+  await expect(page.getByTestId("view-week")).toBeVisible();
+  for (const t of EVENT_TYPES) {
+    const card = eventCardByTitle(page, titles[t]).first();
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute("data-type", t);
+  }
+
+  // Two-line title: a long title still renders on its card.
+  const longTitle = titles["meeting"];
+  await expect(eventCardByTitle(page, longTitle).first()).toBeVisible();
+
+  // Cleanup: delete all five.
+  for (const t of EVENT_TYPES) {
+    await eventCardByTitle(page, titles[t]).first().click();
+    await expect(page.getByTestId("event-panel")).toBeVisible();
+    await page.getByTestId("event-panel-delete").click();
+    await page.getByTestId("event-panel-delete-confirm").click();
+    await expect(eventCardByTitle(page, titles[t])).toHaveCount(0);
+  }
+});
+
+test("create a project (icon + hex colour) with subprojects; shade ramp; cleanup", async ({
+  page,
+}) => {
+  const pname = `E2E Project ${Date.now()}`;
+  const spname = `Phase A ${Date.now()}`;
+
+  await page.goto("/");
+  await page.getByTestId("project-create-button").click();
+  await page.getByTestId("project-name-input").fill(pname);
+  // Pick an icon.
+  await page
+    .locator('[data-testid="project-icon-option"][data-icon-name="Rocket"]')
+    .first()
+    .click();
+  // Free hex colour.
+  await page.getByTestId("project-color-hex").fill("#22c55e");
+  await page.getByTestId("project-create-submit").click();
+
+  const filter = page
+    .locator(`[data-testid="project-filter"][data-project-name="${pname}"]`)
+    .first();
+  await expect(filter).toBeVisible();
+
+  // Expand and add a subproject.
+  await page
+    .locator(`[data-testid="project-expand"][data-project-name="${pname}"]`)
+    .first()
+    .click();
+  await page
+    .locator(`[data-testid="subproject-add-button"][data-project-name="${pname}"]`)
+    .first()
+    .click();
+  await page.getByTestId("subproject-name-input").fill(spname);
+  await page.getByTestId("subproject-start-input").fill("2026-08-03");
+  await page.getByTestId("subproject-end-input").fill("2026-08-07");
+  // A shade ramp was generated from the base colour.
+  await expect(
+    page.getByTestId("subproject-shade-option").first(),
+  ).toBeVisible();
+  expect(await page.getByTestId("subproject-shade-option").count()).toBeGreaterThan(1);
+  await page.getByTestId("subproject-create-submit").click();
+
+  await expect(
+    page
+      .locator(`[data-testid="subproject-filter"][data-subproject-name="${spname}"]`)
+      .first(),
+  ).toBeVisible();
+
+  // Cleanup: open the project editor and delete it (editor's Delete button).
+  await page
+    .locator(`[data-testid="project-edit"][data-project-name="${pname}"]`)
+    .first()
+    .click();
+  await page
+    .locator(".project-editor")
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(filter).toHaveCount(0);
 });

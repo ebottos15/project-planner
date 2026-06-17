@@ -3,8 +3,21 @@
  * UI, data layer, server actions, seed and tests all import from here.
  */
 
-export const EVENT_TYPES = ["meeting", "deadline", "time_off", "phase"] as const;
+// NOTE: `phase` is intentionally gone — phases are now Subprojects (dated bands).
+export const EVENT_TYPES = [
+  "meeting",
+  "deadline",
+  "milestone",
+  "time_off",
+  "reminder",
+] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+/** Types that are a single point in time (end locked to start). */
+export const SINGLE_DAY_TYPES: EventType[] = ["deadline"];
+
+/** Types rendered as a compact point marker rather than a tall 2-line bar. */
+export const POINT_TYPES: EventType[] = ["deadline"];
 
 export const ASSIGNMENT_ROLES = ["owner", "attendee"] as const;
 export type AssignmentRole = (typeof ASSIGNMENT_ROLES)[number];
@@ -12,9 +25,21 @@ export type AssignmentRole = (typeof ASSIGNMENT_ROLES)[number];
 export interface Project {
   id: string;
   name: string;
-  color: string; // hex, e.g. "#8b5cf6"
+  color: string; // hex — the project's identity / base colour
+  icon: string | null; // lucide icon name, e.g. "Bot"
   archived: boolean;
   createdAt: string; // ISO timestamp
+}
+
+export interface Subproject {
+  id: string;
+  projectId: string;
+  name: string;
+  startDate: string; // "YYYY-MM-DD"
+  endDate: string; // "YYYY-MM-DD"
+  shade: string | null; // hex shade derived from the parent base colour
+  order: number;
+  createdAt: string;
 }
 
 export interface Person {
@@ -35,10 +60,11 @@ export interface EventAssignment {
 export interface CalendarEvent {
   id: string;
   projectId: string;
+  subprojectId: string | null; // optional membership in a subproject (phase)
   title: string;
   type: EventType;
   startDate: string; // "YYYY-MM-DD"
-  endDate: string; // "YYYY-MM-DD" (== startDate for single-day)
+  endDate: string; // "YYYY-MM-DD" (== startDate for single-day types)
   allDay: boolean;
   notes: string;
   done: boolean;
@@ -59,9 +85,11 @@ export interface EventWithAssignments extends CalendarEvent {
   assignments: AssignedPerson[];
 }
 
-/** Payload for creating an event. */
+/* ------------------------------------------------------------------- inputs */
+
 export interface CreateEventInput {
   projectId: string;
+  subprojectId?: string | null;
   title: string;
   type: EventType;
   startDate: string;
@@ -73,10 +101,10 @@ export interface CreateEventInput {
   attendeeIds?: string[];
 }
 
-/** Partial payload for editing an event. Assignments, if provided, replace existing ones. */
 export interface UpdateEventInput {
   title?: string;
   projectId?: string;
+  subprojectId?: string | null;
   type?: EventType;
   startDate?: string;
   endDate?: string;
@@ -90,12 +118,31 @@ export interface UpdateEventInput {
 export interface CreateProjectInput {
   name: string;
   color: string;
+  icon?: string | null;
 }
 
 export interface UpdateProjectInput {
   name?: string;
   color?: string;
+  icon?: string | null;
   archived?: boolean;
+}
+
+export interface CreateSubprojectInput {
+  projectId: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  shade?: string | null;
+  order?: number;
+}
+
+export interface UpdateSubprojectInput {
+  name?: string;
+  startDate?: string;
+  endDate?: string;
+  shade?: string | null;
+  order?: number;
 }
 
 export interface CreatePersonInput {

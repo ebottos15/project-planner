@@ -5,9 +5,14 @@ import {
   createEventAction,
   createPersonAction,
   createProjectAction,
+  createSubprojectAction,
   deleteEventAction,
   deletePersonAction,
+  deleteProjectAction,
+  deleteSubprojectAction,
   updateEventAction,
+  updateProjectAction,
+  updateSubprojectAction,
 } from "@/app/actions";
 import {
   addDays,
@@ -23,10 +28,14 @@ import {
 import { weekWindow } from "@/lib/layout";
 import type {
   CalendarView,
+  CreateSubprojectInput,
   EventWithAssignments,
   Person,
   Project,
+  Subproject,
   UpdateEventInput,
+  UpdateProjectInput,
+  UpdateSubprojectInput,
 } from "@/lib/types";
 import { tempId, isTemp } from "@/lib/ui";
 import { ToastProvider, useToast } from "./Toast";
@@ -35,10 +44,12 @@ import { Header } from "./Header";
 import { TimelineGrid } from "./TimelineGrid";
 import { MonthGrid } from "./MonthGrid";
 import { EventPanel } from "./EventPanel";
+import { SubprojectPanel } from "./SubprojectPanel";
 import { PeopleManager } from "./PeopleManager";
 
 interface Props {
   initialProjects: Project[];
+  initialSubprojects: Subproject[];
   initialPeople: Person[];
   initialEvents: EventWithAssignments[];
 }
@@ -53,12 +64,15 @@ export function Planner(props: Props) {
 
 function PlannerInner({
   initialProjects,
+  initialSubprojects,
   initialPeople,
   initialEvents,
 }: Props) {
   const { toast } = useToast();
 
   const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const [subprojects, setSubprojects] =
+    useState<Subproject[]>(initialSubprojects);
   const [people, setPeople] = useState<Person[]>(initialPeople);
   const [events, setEvents] = useState<EventWithAssignments[]>(initialEvents);
 
@@ -66,7 +80,11 @@ function PlannerInner({
   const [anchor, setAnchor] = useState<string>(todayYmd());
   const [showDone, setShowDone] = useState(true);
   const [hiddenProjects, setHiddenProjects] = useState<Set<string>>(new Set());
+  const [hiddenSubprojects, setHiddenSubprojects] = useState<Set<string>>(
+    new Set(),
+  );
   const [openId, setOpenId] = useState<string | null>(null);
+  const [openSubId, setOpenSubId] = useState<string | null>(null);
   const [peopleOpen, setPeopleOpen] = useState(false);
 
   // Patches made to an event that is still being created (temp id) are buffered
@@ -80,6 +98,10 @@ function PlannerInner({
   const projectMap = useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
     [projects],
+  );
+  const subprojectMap = useMemo(
+    () => new Map(subprojects.map((s) => [s.id, s])),
+    [subprojects],
   );
 
   // ----- visible window
@@ -101,14 +123,27 @@ function PlannerInner({
     () =>
       events.filter((e) => {
         if (hiddenProjects.has(e.projectId)) return false;
+        if (e.subprojectId && hiddenSubprojects.has(e.subprojectId))
+          return false;
         if (!showDone && e.done) return false;
         return true;
       }),
-    [events, hiddenProjects, showDone],
+    [events, hiddenProjects, hiddenSubprojects, showDone],
   );
 
-  const openEvent = openId
-    ? events.find((e) => e.id === openId) ?? null
+  const visibleSubprojects = useMemo(
+    () =>
+      subprojects.filter((s) => {
+        if (hiddenProjects.has(s.projectId)) return false;
+        if (hiddenSubprojects.has(s.id)) return false;
+        return true;
+      }),
+    [subprojects, hiddenProjects, hiddenSubprojects],
+  );
+
+  const openEvent = openId ? events.find((e) => e.id === openId) ?? null : null;
+  const openSub = openSubId
+    ? subprojects.find((s) => s.id === openSubId) ?? null
     : null;
 
   // ----- navigation
@@ -117,9 +152,7 @@ function PlannerInner({
     else if (view === "week") setAnchor((a) => addDays(a, dir * 7));
     else {
       const d = parseYmd(anchor);
-      const m = new Date(
-        Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + dir, 1),
-      );
+      const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + dir, 1));
       const y = m.getUTCFullYear();
       const mm = String(m.getUTCMonth() + 1).padStart(2, "0");
       setAnchor(`${y}-${mm}-01`);
@@ -127,25 +160,21 @@ function PlannerInner({
   };
 
   // Default date for a newly created event: today if it falls within the
-  // period currently in view, otherwise the start of that period — so the new
-  // event is always visible in the view you created it from.
+  // period currently in view, otherwise the start of that period.
   const createDateForView = () => {
     const today = todayYmd();
     if (today >= window.from && today <= window.to) return today;
     return window.from;
   };
 
-  // ============================================================ mutations
+  // ============================================================ event mutations
 
   const patchEvent = async (rawId: string, patch: UpdateEventInput) => {
-    // Redirect a late edit aimed at an already-resolved temp id to the real row.
     const id = tempToReal.current.get(rawId) ?? rawId;
     const prev = events;
-    // Always reflect the edit optimistically.
     setEvents((cur) =>
       cur.map((e) => (e.id === id ? applyPatch(e, patch, people) : e)),
     );
-    // The row hasn't been persisted yet — buffer and replay on create-resolve.
     if (isTemp(id)) {
       const existing = pendingTempPatches.current.get(id) ?? {};
       pendingTempPatches.current.set(id, { ...existing, ...patch });
@@ -171,6 +200,7 @@ function PlannerInner({
     const optimistic: EventWithAssignments = {
       id: tid,
       projectId: proj.id,
+      subprojectId: null,
       title: "Untitled",
       type: "meeting",
       startDate: ymd,
@@ -187,14 +217,13 @@ function PlannerInner({
     try {
       const created = await createEventAction({
         projectId: proj.id,
+        subprojectId: null,
         title: "Untitled",
         type: "meeting",
         startDate: ymd,
         endDate: ymd,
       });
-      // Record the mapping so late edits to the temp id reach the real row.
       tempToReal.current.set(tid, created.id);
-      // Replay any edits made while the row was still a temp.
       const buffered = pendingTempPatches.current.get(tid);
       pendingTempPatches.current.delete(tid);
       const merged =
@@ -207,7 +236,9 @@ function PlannerInner({
         try {
           const updated = await updateEventAction(created.id, buffered);
           if (updated)
-            setEvents((cur) => cur.map((e) => (e.id === created.id ? updated : e)));
+            setEvents((cur) =>
+              cur.map((e) => (e.id === created.id ? updated : e)),
+            );
         } catch {
           toast("Couldn't save — reverted");
         }
@@ -232,24 +263,125 @@ function PlannerInner({
     }
   };
 
-  const createProject = async (name: string, color: string) => {
+  // ============================================================ project mutations
+
+  const createProject = async (name: string, color: string, icon: string) => {
     const tid = tempId();
     const optimistic: Project = {
       id: tid,
       name,
       color,
+      icon,
       archived: false,
       createdAt: new Date().toISOString(),
     };
     setProjects((cur) => [...cur, optimistic]);
     try {
-      const created = await createProjectAction({ name, color });
+      const created = await createProjectAction({ name, color, icon });
       setProjects((cur) => cur.map((p) => (p.id === tid ? created : p)));
     } catch {
       setProjects((cur) => cur.filter((p) => p.id !== tid));
       toast("Couldn't create project — reverted");
     }
   };
+
+  const updateProject = async (id: string, patch: UpdateProjectInput) => {
+    const prev = projects;
+    setProjects((cur) =>
+      cur.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    );
+    if (isTemp(id)) return;
+    try {
+      const updated = await updateProjectAction(id, patch);
+      if (!updated) throw new Error("not found");
+      setProjects((cur) => cur.map((p) => (p.id === id ? updated : p)));
+    } catch {
+      setProjects(prev);
+      toast("Couldn't save project — reverted");
+    }
+  };
+
+  const removeProject = async (id: string) => {
+    const prev = projects;
+    const prevSubs = subprojects;
+    const prevEvents = events;
+    setProjects((cur) => cur.filter((p) => p.id !== id));
+    setSubprojects((cur) => cur.filter((s) => s.projectId !== id));
+    setEvents((cur) => cur.filter((e) => e.projectId !== id));
+    if (isTemp(id)) return;
+    try {
+      await deleteProjectAction(id);
+    } catch {
+      setProjects(prev);
+      setSubprojects(prevSubs);
+      setEvents(prevEvents);
+      toast("Couldn't delete project — reverted");
+    }
+  };
+
+  // ============================================================ subproject mutations
+
+  const createSubproject = async (input: CreateSubprojectInput) => {
+    const tid = tempId();
+    const optimistic: Subproject = {
+      id: tid,
+      projectId: input.projectId,
+      name: input.name,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      shade: input.shade ?? null,
+      order: input.order ?? 0,
+      createdAt: new Date().toISOString(),
+    };
+    setSubprojects((cur) => [...cur, optimistic]);
+    try {
+      const created = await createSubprojectAction(input);
+      setSubprojects((cur) => cur.map((s) => (s.id === tid ? created : s)));
+    } catch {
+      setSubprojects((cur) => cur.filter((s) => s.id !== tid));
+      toast("Couldn't create subproject — reverted");
+    }
+  };
+
+  const patchSubproject = async (id: string, patch: UpdateSubprojectInput) => {
+    const prev = subprojects;
+    setSubprojects((cur) =>
+      cur.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    );
+    if (isTemp(id)) return;
+    try {
+      const updated = await updateSubprojectAction(id, patch);
+      if (!updated) throw new Error("not found");
+      setSubprojects((cur) => cur.map((s) => (s.id === id ? updated : s)));
+    } catch {
+      setSubprojects(prev);
+      toast("Couldn't save subproject — reverted");
+    }
+  };
+
+  const removeSubproject = async (id: string) => {
+    const prevSubs = subprojects;
+    const prevEvents = events;
+    setSubprojects((cur) => cur.filter((s) => s.id !== id));
+    // Deleting a subproject does NOT delete its events — they fall back to
+    // project-level (DB sets subproject_id null). Reflect that locally.
+    setEvents((cur) =>
+      cur.map((e) =>
+        e.subprojectId === id ? { ...e, subprojectId: null } : e,
+      ),
+    );
+    setOpenSubId((cur) => (cur === id ? null : cur));
+    if (isTemp(id)) return;
+    try {
+      await deleteSubprojectAction(id);
+    } catch {
+      setSubprojects(prevSubs);
+      setEvents(prevEvents);
+      toast("Couldn't delete subproject — reverted");
+    }
+  };
+
+  // ============================================================ people mutations
 
   const addPerson = async (name: string) => {
     const tid = tempId();
@@ -278,7 +410,6 @@ function PlannerInner({
     const prev = people;
     const prevEvents = events;
     setPeople((cur) => cur.filter((p) => p.id !== id));
-    // also drop their assignments locally
     setEvents((cur) =>
       cur.map((e) => ({
         ...e,
@@ -295,8 +426,19 @@ function PlannerInner({
     }
   };
 
+  // ============================================================ filters
+
   const toggleProject = (id: string) => {
     setHiddenProjects((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSubproject = (id: string) => {
+    setHiddenSubprojects((cur) => {
       const next = new Set(cur);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -308,10 +450,16 @@ function PlannerInner({
     <div className="app">
       <Sidebar
         projects={projects}
+        subprojects={subprojects}
         people={people}
         hiddenProjectIds={hiddenProjects}
+        hiddenSubprojectIds={hiddenSubprojects}
         onToggleProject={toggleProject}
+        onToggleSubproject={toggleSubproject}
         onCreateProject={createProject}
+        onUpdateProject={updateProject}
+        onDeleteProject={removeProject}
+        onCreateSubproject={createSubproject}
         onOpenPeople={() => setPeopleOpen(true)}
       />
 
@@ -333,8 +481,11 @@ function PlannerInner({
             <MonthGrid
               monthAnchor={anchor}
               events={visibleEvents}
+              subprojects={visibleSubprojects}
               projectMap={projectMap}
+              subprojectMap={subprojectMap}
               onOpen={setOpenId}
+              onOpenSubproject={setOpenSubId}
               onCreateAt={createEvent}
             />
           ) : (
@@ -342,8 +493,11 @@ function PlannerInner({
               windowStart={window.from}
               windowEnd={window.to}
               events={visibleEvents}
+              subprojects={visibleSubprojects}
               projectMap={projectMap}
+              subprojectMap={subprojectMap}
               onOpen={setOpenId}
+              onOpenSubproject={setOpenSubId}
               onPatch={patchEvent}
               onCreateAt={createEvent}
             />
@@ -355,10 +509,21 @@ function PlannerInner({
         <EventPanel
           event={openEvent}
           projects={projects}
+          subprojects={subprojects}
           people={people}
           onPatch={patchEvent}
           onDelete={removeEvent}
           onClose={() => setOpenId(null)}
+        />
+      )}
+
+      {openSub && (
+        <SubprojectPanel
+          subproject={openSub}
+          project={projectMap.get(openSub.projectId)}
+          onPatch={patchSubproject}
+          onDelete={removeSubproject}
+          onClose={() => setOpenSubId(null)}
         />
       )}
 
@@ -383,6 +548,7 @@ function applyPatch(
   const next: EventWithAssignments = { ...e };
   if (patch.title !== undefined) next.title = patch.title;
   if (patch.projectId !== undefined) next.projectId = patch.projectId;
+  if (patch.subprojectId !== undefined) next.subprojectId = patch.subprojectId;
   if (patch.type !== undefined) next.type = patch.type;
   if (patch.startDate !== undefined) next.startDate = patch.startDate;
   if (patch.endDate !== undefined) next.endDate = patch.endDate;
