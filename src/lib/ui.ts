@@ -27,6 +27,7 @@ import {
   Activity,
   Grid,
   Boxes,
+  Circle,
   type LucideIcon,
 } from "lucide-react";
 import type { EventType, Project, Subproject } from "@/lib/types";
@@ -58,6 +59,21 @@ export const eventTypeConfig: Record<EventType, EventTypeConfig> = {
 export const TYPE_LABEL: Record<EventType, string> = Object.fromEntries(
   Object.entries(eventTypeConfig).map(([k, v]) => [k, v.label]),
 ) as Record<EventType, string>;
+
+// Fallback for any unrecognised type (e.g. a legacy "phase" row that predates
+// the subproject migration), so an unexpected value can never crash a view.
+const FALLBACK_TYPE_CONFIG: EventTypeConfig = {
+  label: "Event",
+  Icon: Circle,
+  point: false,
+};
+
+export function typeConfig(type: string): EventTypeConfig {
+  return (
+    (eventTypeConfig as Record<string, EventTypeConfig>)[type] ??
+    FALLBACK_TYPE_CONFIG
+  );
+}
 
 /* --------------------------------------------------------------- project icons */
 

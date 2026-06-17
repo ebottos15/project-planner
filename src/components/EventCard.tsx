@@ -2,7 +2,7 @@
 
 import type { CSSProperties, PointerEvent as RPointerEvent } from "react";
 import type { EventWithAssignments } from "@/lib/types";
-import { eventTypeConfig, isTemp, personInitials } from "@/lib/ui";
+import { typeConfig, isTemp, personInitials } from "@/lib/ui";
 
 interface Props {
   event: EventWithAssignments;
@@ -37,7 +37,7 @@ export function EventCard({
   compact,
 }: Props) {
   const temp = isTemp(event.id);
-  const { Icon, point } = eventTypeConfig[event.type];
+  const { Icon, point } = typeConfig(event.type);
   const owners = event.assignments.filter((a) => a.role === "owner");
   const attendees = event.assignments.filter((a) => a.role === "attendee");
   const shown = [...owners, ...attendees].slice(0, 3);
